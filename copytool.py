@@ -437,7 +437,12 @@ def scan(root: Path, review: Path, *, pregenerate: bool = False, verbose: bool =
             rep = load_replica(review, rep_sid)
             if not rep:
                 continue
-            screen_info.setdefault(rep_sid, {"name": rep_sid.replace(".", " ").title(), "group": "", "source": ""})
+            if rep_sid not in screen_info:
+                parts = rep_sid.split(".", 1)
+                if len(parts) == 2 and parts[0] in ("settings", "onboarding", "groups", "transactions", "billing"):
+                    screen_info[rep_sid] = {"name": parts[1].replace(".", " ").title(), "group": parts[0].title(), "source": ""}
+                else:
+                    screen_info[rep_sid] = {"name": rep_sid.replace(".", " ").title(), "group": "", "source": ""}
             for ref in rep.get("refs") or []:
                 ref_screens.setdefault(ref, [])
                 if rep_sid not in ref_screens[ref]:
