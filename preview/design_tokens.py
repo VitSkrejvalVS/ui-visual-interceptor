@@ -113,8 +113,21 @@ def _map_semantic_color(name: str, hex_val: str, target_colors: Dict[str, str], 
     lower = name.lower()
     named_colors[name] = clean
     named_colors[lower] = clean
-    if any(k in lower for k in ("primary", "brand", "tint")):
+
+    # Foreground/text-on-accent tokens must never overwrite accent/primary backgrounds
+    if "accentforeground" in lower or "onprimary" in lower or "onaccent" in lower:
+        target_colors["accentForeground"] = clean
+        return
+    if lower in ("accentcolor", "accent"):
+        target_colors["accent"] = clean
+        target_colors.setdefault("primary", clean)
+        if target_colors.get("primary") == DEFAULT_TOKENS["colors"]["primary"] or "tint" in target_colors:
+            target_colors["primary"] = clean
+        return
+    if any(k in lower for k in ("primary", "brand")):
         target_colors["primary"] = clean
+    elif "tint" in lower:
+        target_colors["tint"] = clean
     elif "accent" in lower:
         target_colors["accent"] = clean
     elif "secondary" in lower:
@@ -127,7 +140,7 @@ def _map_semantic_color(name: str, hex_val: str, target_colors: Dict[str, str], 
         target_colors["destructive"] = clean
     elif "success" in lower:
         target_colors["success"] = clean
-    elif any(k in lower for k in ("border", "divider", "stroke")):
+    elif any(k in lower for k in ("border", "divider", "stroke", "separator")):
         target_colors["border"] = clean
     elif any(k in lower for k in ("foreground", "ink", "text")):
         target_colors["text"] = clean

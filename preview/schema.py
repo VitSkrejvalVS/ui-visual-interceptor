@@ -89,6 +89,9 @@ ALLOWED_STYLE_KEYS = frozenset({
     "maxWidth",
     "minHeight",
     "maxHeight",
+    "flex",
+    "alignSelf",
+    "controlSize",
     "opacity",
     "style",
     "variant",
@@ -226,6 +229,10 @@ def sanitize_css_value(key: str, value: Any) -> Any:
         return clean.lower() if clean.lower() in allowed_weights else None
     if key == "fontStyle":
         return clean.lower() if clean.lower() in {"normal", "italic"} else None
+    if key == "alignSelf":
+        return clean.lower() if clean.lower() in SAFE_ALIGNMENT_VALUES else None
+    if key == "controlSize":
+        return clean.lower() if clean.lower() in {"mini", "small", "regular", "large", "extralarge"} else None
     if key == "direction":
         return clean.lower() if clean.lower() in {"row", "column", "horizontal", "vertical"} else None
     if key == "shadow":
@@ -421,6 +428,19 @@ def validate_screen_layout(screen: Any) -> Tuple[Optional[Dict[str, Any]], List[
                     "reason": sanitize_scalar_text(u.get("reason", "Unsupported component"), 200),
                 })
 
+    raw_metrics = screen.get("screenMetrics")
+    screen_metrics: Optional[Dict[str, Any]] = None
+    if isinstance(raw_metrics, dict):
+        mw = raw_metrics.get("width")
+        mh = raw_metrics.get("height")
+        if isinstance(mw, (int, float)) and isinstance(mh, (int, float)) and 120 <= mw <= 3840 and 120 <= mh <= 3840:
+            screen_metrics = {
+                "width": int(round(mw)),
+                "height": int(round(mh)),
+                "aspectRatio": sanitize_scalar_text(raw_metrics.get("aspectRatio") or f"{int(round(mw))}:{int(round(mh))}", 24),
+                "platform": sanitize_scalar_text(raw_metrics.get("platform") or framework, 32),
+            }
+
     clean_screen: Dict[str, Any] = {
         "id": screen_id,
         "name": name,
@@ -436,6 +456,8 @@ def validate_screen_layout(screen: Any) -> Tuple[Optional[Dict[str, Any]], List[
         "unsupported": unsupported_out,
         "frameworkMeta": screen.get("frameworkMeta") if isinstance(screen.get("frameworkMeta"), dict) else {},
     }
+    if screen_metrics:
+        clean_screen["screenMetrics"] = screen_metrics
     return clean_screen, errors
 
 

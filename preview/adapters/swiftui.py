@@ -45,6 +45,9 @@ SWIFTUI_CONTAINERS: Dict[str, str] = {
     "ForEach": "list",
     "Chart": "chart",
     "GeometryReader": "vstack",
+    "ToolbarItem": "hstack",
+    "ToolbarItemGroup": "hstack",
+    "AnyLayout": "hstack",
 }
 
 SWIFTUI_CONTROLS: Set[str] = {
@@ -52,6 +55,10 @@ SWIFTUI_CONTROLS: Set[str] = {
     "Label",
     "Button",
     "NavigationLink",
+    "Link",
+    "LabeledContent",
+    "DatePicker",
+    "ContentUnavailableView",
     "Toggle",
     "TextField",
     "SecureField",
@@ -72,17 +79,23 @@ SWIFTUI_CONTROLS: Set[str] = {
     "Rectangle",
     "Circle",
     "Capsule",
+    "SectorMark",
+    "BarMark",
+    "LineMark",
+    "AreaMark",
+    "PointMark",
+    "RuleMark",
 }
 
 SWIFT_FONT_STYLES: Dict[str, Tuple[int, int]] = {
-    "largeTitle": (32, 700),
-    "title": (26, 700),
+    "largeTitle": (34, 700),
+    "title": (28, 700),
     "title2": (22, 600),
     "title3": (20, 600),
     "headline": (17, 600),
-    "subheadline": (15, 500),
-    "body": (16, 400),
-    "callout": (15, 400),
+    "subheadline": (15, 400),
+    "body": (17, 400),
+    "callout": (16, 400),
     "footnote": (13, 400),
     "caption": (12, 400),
     "caption2": (11, 400),
@@ -589,7 +602,7 @@ class _SwiftViewParser:
                 synthetic_text=None if tref else raw_t,
             )
 
-        elif name in ("Button", "NavigationLink"):
+        elif name in ("Button", "NavigationLink", "Link"):
             parts = split_top_level(args_str)
             tref = raw_t = None
             btn_children: List[Dict[str, Any]] = []
@@ -604,9 +617,10 @@ class _SwiftViewParser:
             if "label" in extra_closures:
                 lb, loff = extra_closures["label"]
                 btn_children = self.parse_block(lb, loff, depth + 1)
-            elif body_str is not None and not tref and not raw_t and name == "NavigationLink":
+                props.setdefault("style", "card-action")
+            elif body_str is not None and not tref and not raw_t and name in ("NavigationLink", "Link"):
                 btn_children = self.parse_block(body_str, body_offset, depth + 1)
-            if name == "NavigationLink":
+            if name in ("NavigationLink", "Link"):
                 props.setdefault("style", "link")
             node = make_node(
                 self.next_id("button"),
@@ -617,6 +631,40 @@ class _SwiftViewParser:
                 source=src,
                 synthetic_text=None if (tref or btn_children) else (raw_t or "Action"),
             )
+
+        elif name == "LabeledContent":
+            parts = split_top_level(args_str)
+            tref, raw_t = self.resolve_text(parts[0]) if parts else (None, None)
+            val_text = "—"
+            for p in parts[1:]:
+                if p.startswith("value:"):
+                    _, vt = _extract_string_arg(p[6:])
+                    val_text = vt or "Sample value"
+            left_node = make_node(self.next_id("kv-k"), "text", text_ref=tref, source=src, synthetic_text=None if tref else (raw_t or "Label"))
+            right_node = make_node(self.next_id("kv-v"), "text", properties={"color": "var(--ui-muted)", "textAlign": "right"}, source=src, synthetic_text=val_text)
+            node = make_node(self.next_id("labeled"), "hstack", properties={"justify": "space-between", "alignment": "center"}, children=[left_node, right_node], source=src)
+
+        elif name == "DatePicker":
+            parts = split_top_level(args_str)
+            tref, raw_t = self.resolve_text(parts[0]) if parts else (None, None)
+            left_node = make_node(self.next_id("dp-k"), "text", text_ref=tref, source=src, synthetic_text=None if tref else (raw_t or "Date"))
+            pill_node = make_node(self.next_id("dp-v"), "badge", properties={"padding": 6, "borderRadius": 8}, source=src, synthetic_text="Nov 2026")
+            node = make_node(self.next_id("datepicker"), "hstack", properties={"justify": "space-between", "alignment": "center"}, children=[left_node, pill_node], source=src)
+
+        elif name == "ContentUnavailableView":
+            parts = split_top_level(args_str)
+            tref, raw_t = self.resolve_text(parts[0]) if parts else (None, None)
+            icon_name = "exclamationmark.circle"
+            for p in parts[1:]:
+                if "systemImage" in p:
+                    _, ic = _extract_string_arg(p)
+                    if ic:
+                        icon_name = ic
+            children = [
+                make_node(self.next_id("empty-ic"), "icon", properties={"name": icon_name}, source=src),
+                make_node(self.next_id("empty-title"), "heading", text_ref=tref, properties={"level": 3, "textAlign": "center"}, source=src, synthetic_text=None if tref else (raw_t or "Unavailable")),
+            ]
+            node = make_node(self.next_id("empty-view"), "vstack", properties={"alignment": "center", "spacing": 10, "padding": 28}, children=children, source=src)
 
         elif name == "Toggle":
             parts = split_top_level(args_str)
@@ -671,7 +719,7 @@ class _SwiftViewParser:
         elif name == "Gauge":
             tref, raw_t = self.resolve_text(args_str) if args_str else (None, None)
             node = make_node(self.next_id("gauge"), "gauge", text_ref=tref, properties={"value": 68, "min": 0, "max": 100}, source=src, synthetic_text=None if tref else raw_t)
-        elif name in ("EmptyView", "Color", "RoundedRectangle", "Rectangle", "Circle", "Capsule"):
+        elif name in ("EmptyView", "Color", "RoundedRectangle", "Rectangle", "Circle", "Capsule", "SectorMark", "BarMark", "LineMark", "AreaMark", "PointMark", "RuleMark"):
             return None
         elif name[0].isupper():
             # Reusable custom component or unsupported third-party component
@@ -733,12 +781,18 @@ class _SwiftViewParser:
                     if m_style.group(1) in ("largeTitle", "title", "title2", "title3", "headline") and node["type"] == "text":
                         node["type"] = "heading"
                         props["level"] = 1 if m_style.group(1) in ("largeTitle", "title") else 2
+                if ".bold()" in mod_args:
+                    props["fontWeight"] = 700
+                elif ".semibold()" in mod_args:
+                    props["fontWeight"] = 600
                 m_sz = re.search(r"size\s*:\s*(\d+(?:\.\d+)?)", mod_args)
                 if m_sz:
                     props["fontSize"] = float(m_sz.group(1))
-                m_w = re.search(r"weight\s*:\s*\.([A-Za-z0-9_]+)", mod_args)
-                if m_w and m_w.group(1) in SWIFT_FONT_WEIGHTS:
-                    props["fontWeight"] = SWIFT_FONT_WEIGHTS[m_w.group(1)]
+                m_w = re.search(r"weight\s*\(\s*\.([A-Za-z0-9_]+)\s*\)|weight\s*:\s*\.([A-Za-z0-9_]+)", mod_args)
+                if m_w:
+                    wk = m_w.group(1) or m_w.group(2)
+                    if wk in SWIFT_FONT_WEIGHTS:
+                        props["fontWeight"] = SWIFT_FONT_WEIGHTS[wk]
             elif mod_name == "fontWeight":
                 m_w = re.search(r"\.([A-Za-z0-9_]+)", mod_args)
                 if m_w and m_w.group(1) in SWIFT_FONT_WEIGHTS:
@@ -748,12 +802,17 @@ class _SwiftViewParser:
                 if c:
                     props["color"] = c
             elif mod_name == "background":
-                c = _resolve_color_expr(mod_args, self.tokens)
+                # Handle .background(Color("BudgetSurface"), in: RoundedRectangle(cornerRadius: 14))
+                first_arg = split_top_level(mod_args)[0] if mod_args.strip() else ""
+                c = _resolve_color_expr(first_arg, self.tokens) or _resolve_color_expr(mod_args, self.tokens)
                 if c:
                     props["backgroundColor"] = c
-                elif "RoundedRectangle" in mod_args or (mod_body and "RoundedRectangle" in mod_body):
+                if "RoundedRectangle" in mod_args or (mod_body and "RoundedRectangle" in mod_body):
                     props.setdefault("backgroundColor", "var(--ui-surface)")
-                    props.setdefault("borderRadius", 12)
+                    rc = re.search(r"cornerRadius\s*:\s*(\d+(?:\.\d+)?)", mod_args + (mod_body or ""))
+                    props["borderRadius"] = float(rc.group(1)) if rc else 12
+                elif "Capsule" in mod_args:
+                    props["borderRadius"] = 999
             elif mod_name == "tint":
                 c = _resolve_color_expr(mod_args, self.tokens)
                 if c:
@@ -820,6 +879,10 @@ class _SwiftViewParser:
                 sm = re.search(r"(\d+(?:\.\d+)?)", mod_args)
                 if sm:
                     props["minimumScaleFactor"] = float(sm.group(1))
+            elif mod_name == "controlSize":
+                cm = re.search(r"\.([A-Za-z]+)", mod_args)
+                if cm:
+                    props["controlSize"] = cm.group(1).lower()
             elif mod_name == "buttonStyle":
                 if "borderedProminent" in mod_args or "Primary" in mod_args:
                     props["style"] = "primary"
@@ -867,6 +930,17 @@ class _SwiftViewParser:
                 tb_children = self.parse_block(mod_body, mod_off, depth + 1)
                 if tb_children:
                     node.setdefault("children", []).insert(0, make_node(self.next_id("toolbar"), "toolbar", children=tb_children))
+            elif mod_name in ("safeAreaInset", "confirmationFooter") and mod_body:
+                footer_children = self.parse_block(mod_body, mod_off, depth + 1)
+                if footer_children:
+                    node.setdefault("children", []).append(
+                        make_node(
+                            self.next_id("footer"),
+                            "section",
+                            properties={"padding": 14, "backgroundColor": "var(--ui-surface)"},
+                            children=footer_children,
+                        )
+                    )
 
         node["properties"] = props
 
@@ -1034,6 +1108,13 @@ class SwiftUIAdapter(BaseAdapter):
                 confidence = "medium"
                 reasons.append(f"{len(parser.unsupported)} unresolved custom component(s)")
 
+            is_watch = "watch" in file_rel.lower()
+            screen_metrics = (
+                {"width": 198, "height": 242, "aspectRatio": "9:11", "platform": "watchOS"}
+                if is_watch
+                else {"width": 390, "height": 844, "aspectRatio": "9:19.5", "platform": "iOS"}
+            )
+
             variants = [{"id": "default", "name": "Default", "source": "extracted", "layout": root_node}] + parser.variants
             screen_obj = self.build_valid_screen({
                 "id": scr_id,
@@ -1047,6 +1128,7 @@ class SwiftUIAdapter(BaseAdapter):
                 "layout": root_node,
                 "variants": variants,
                 "unsupported": parser.unsupported,
+                "screenMetrics": screen_metrics,
                 "frameworkMeta": {"struct": sname},
             })
             if screen_obj:

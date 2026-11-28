@@ -142,6 +142,16 @@
     if (props.maxWidth !== undefined) st.maxWidth = safeDim(props.maxWidth) || '';
     if (props.minHeight !== undefined) st.minHeight = safeDim(props.minHeight) || '';
     if (props.maxHeight !== undefined) st.maxHeight = safeDim(props.maxHeight) || '';
+    if (props.flex !== undefined && (typeof props.flex === 'number' || typeof props.flex === 'string')) {
+      st.flex = String(props.flex);
+    }
+    if (props.alignSelf) {
+      const asMap = { leading: 'flex-start', start: 'flex-start', left: 'flex-start', trailing: 'flex-end', end: 'flex-end', right: 'flex-end', center: 'center', stretch: 'stretch' };
+      if (asMap[props.alignSelf]) st.alignSelf = asMap[props.alignSelf];
+    }
+    if (props.controlSize) {
+      el.dataset.controlSize = props.controlSize;
+    }
     if (typeof props.opacity === 'number') {
       st.opacity = String(Math.max(0, Math.min(1, props.opacity)));
     }

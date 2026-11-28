@@ -12,6 +12,16 @@
 
   const $ = (id) => document.getElementById(id);
 
+  const DEVICE_PRESETS = {
+    '198': { width: 198, height: 242, ratio: '9:11', platform: 'watchOS' },
+    '320': { width: 320, height: 568, ratio: '9:16', platform: 'iOS Compact' },
+    '390': { width: 390, height: 844, ratio: '9:19.5', platform: 'iOS' },
+    '430': { width: 430, height: 932, ratio: '9:19.5', platform: 'iOS Large' },
+    '768': { width: 768, height: 1024, ratio: '3:4', platform: 'Tablet' },
+    '1024': { width: 1024, height: 768, ratio: '4:3', platform: 'Tablet' },
+    '1440': { width: 1440, height: 900, ratio: '16:10', platform: 'Desktop' },
+  };
+
   class PreviewController {
     constructor(callbacks) {
       this.callbacks = callbacks; // { resolveText, onSelectRef, onOverflowChange }
@@ -23,7 +33,11 @@
       this.refElements = new Map(); // textRef -> [{ el, textTarget, node }]
       this.highlightedRef = null;
       this.overflowWarnings = new Map(); // textRef -> [reasons]
+      this.deviceMode = 'auto';
       this.deviceWidth = 390;
+      this.deviceHeight = 844;
+      this.deviceRatio = '9:19.5';
+      this.devicePlatform = 'iOS';
       this.zoomMode = 'fit';
       this.appearance = 'default';
       this._rafOverflow = null;
@@ -32,6 +46,27 @@
 
       this._bindControls();
       this._bindResize();
+    }
+
+    _applyScreenDefaultMetrics(screenObj) {
+      if (this.deviceMode !== 'auto') return;
+      const sm = screenObj && screenObj.screenMetrics;
+      if (sm && sm.width && sm.height) {
+        this.deviceWidth = sm.width;
+        this.deviceHeight = sm.height;
+        this.deviceRatio = sm.aspectRatio || `${sm.width}:${sm.height}`;
+        this.devicePlatform = sm.platform || screenObj.framework || 'App';
+      } else if (screenObj && (screenObj.framework === 'react' || screenObj.framework === 'html')) {
+        this.deviceWidth = 1280;
+        this.deviceHeight = 800;
+        this.deviceRatio = '16:10';
+        this.devicePlatform = 'Web';
+      } else {
+        this.deviceWidth = 390;
+        this.deviceHeight = 844;
+        this.deviceRatio = '9:19.5';
+        this.devicePlatform = 'Mobile';
+      }
     }
 
     _bindControls() {
@@ -48,12 +83,23 @@
       });
 
       deviceSel.addEventListener('change', () => {
+        this.deviceMode = deviceSel.value;
         if (deviceSel.value === 'custom') {
           customW.hidden = false;
           this.deviceWidth = Math.max(240, Math.min(1920, Number(customW.value) || 390));
+          this.deviceHeight = Math.round(this.deviceWidth * (this.deviceWidth >= 900 ? 0.625 : 2.16));
+          this.deviceRatio = 'Custom';
+          this.devicePlatform = 'Custom';
+        } else if (deviceSel.value === 'auto') {
+          customW.hidden = true;
+          this._applyScreenDefaultMetrics(this.currentScreen);
         } else {
           customW.hidden = true;
-          this.deviceWidth = Number(deviceSel.value) || 390;
+          const preset = DEVICE_PRESETS[deviceSel.value] || DEVICE_PRESETS['390'];
+          this.deviceWidth = preset.width;
+          this.deviceHeight = preset.height;
+          this.deviceRatio = preset.ratio;
+          this.devicePlatform = preset.platform;
         }
         this.applyViewportGeometry();
         this.scheduleOverflowCheck();
@@ -63,6 +109,7 @@
         const w = Number(customW.value);
         if (Number.isFinite(w) && w >= 240 && w <= 1920) {
           this.deviceWidth = w;
+          this.deviceHeight = Math.round(w * (w >= 900 ? 0.625 : 2.16));
           this.applyViewportGeometry();
           this.scheduleOverflowCheck();
         }
@@ -119,11 +166,13 @@
       const defaultsLight = {
         primary: '#243B58', secondary: '#526174', background: '#F6F7F9', surface: '#FFFFFF',
         text: '#1C2026', muted: '#667080', border: '#DCE1E8', accent: '#2563EB',
+        accentForeground: '#FFFFFF', tint: 'rgba(37, 99, 235, 0.12)',
         destructive: '#DC2626', success: '#16A34A',
       };
       const defaultsDark = {
         primary: '#60A5FA', secondary: '#94A3B8', background: '#111418', surface: '#1C2128',
         text: '#F1F5F9', muted: '#94A3B8', border: '#2E3744', accent: '#60A5FA',
+        accentForeground: '#111418', tint: 'rgba(96, 165, 250, 0.18)',
         destructive: '#F87171', success: '#4ADE80',
       };
       const merged = Object.assign({}, mode === 'dark' ? defaultsDark : defaultsLight, palette);
@@ -143,15 +192,53 @@
       const stage = $('preview-stage');
       if (!vp || !stage) return;
       vp.style.width = `${this.deviceWidth}px`;
+      vp.style.height = `${this.deviceHeight}px`;
+      vp.dataset.deviceClass = this.deviceWidth >= 1024 ? 'desktop' : (this.deviceWidth >= 700 ? 'tablet' : 'mobile');
 
       let scale = 1;
       if (this.zoomMode === 'fit') {
-        const avail = Math.max(200, stage.clientWidth - 32);
-        scale = this.deviceWidth > avail ? avail / this.deviceWidth : 1;
+        const availW = Math.max(180, stage.clientWidth - 32);
+        const availH = Math.max(260, stage.clientHeight - 32);
+        scale = Math.min(1, availW / this.deviceWidth, availH / this.deviceHeight);
       } else {
         scale = Number(this.zoomMode) || 1;
       }
       vp.style.transform = scale === 1 ? '' : `scale(${scale.toFixed(3)})`;
+      // Collapse unused vertical space when scaled down so scrollbars stay accurate
+      const extraH = Math.round(this.deviceHeight * (1 - scale));
+      vp.style.marginBottom = extraH > 0 ? `-${extraH}px` : '0px';
+
+      const readout = $('metrics-readout');
+      if (readout) {
+        readout.textContent = `${this.deviceWidth}×${this.deviceHeight}px (${this.deviceRatio}) · ${this.devicePlatform} · ${Math.round(scale * 100)}% scale`;
+      }
+      this._updateElementMetrics();
+    }
+
+    _updateElementMetrics() {
+      const out = $('element-metrics');
+      if (!out) return;
+      if (!this.highlightedRef || !this.refElements.has(this.highlightedRef)) {
+        out.textContent = 'Focus a textbox or click a preview control to inspect relative position, size, and font size.';
+        return;
+      }
+      const primary = this.refElements.get(this.highlightedRef)[0];
+      const canvas = $('preview-canvas');
+      if (!primary || !canvas) return;
+      const cRect = canvas.getBoundingClientRect();
+      const eRect = primary.el.getBoundingClientRect();
+      const scaleX = cRect.width > 0 ? this.deviceWidth / cRect.width : 1;
+      const x = Math.round((eRect.left - cRect.left) * scaleX);
+      const y = Math.round((eRect.top - cRect.top) * scaleX);
+      const w = Math.round(eRect.width * scaleX);
+      const h = Math.round(eRect.height * scaleX);
+      const xPct = Math.round((x / Math.max(1, this.deviceWidth)) * 100);
+      const yPct = Math.round((y / Math.max(1, this.deviceHeight)) * 100);
+      const wPct = Math.round((w / Math.max(1, this.deviceWidth)) * 100);
+      const cs = getComputedStyle(primary.textTarget);
+      const fSize = Math.round(parseFloat(cs.fontSize) || 14);
+      const fWeight = cs.fontWeight || '400';
+      out.textContent = `${primary.node.type} · pos (${x}, ${y}) [${xPct}%, ${yPct}%] · ${w}×${h}px (${wPct}% W) · font ${fSize}px/${fWeight}`;
     }
 
     async loadScreen(screenId) {
@@ -178,6 +265,7 @@
 
       if (this.currentScreenId !== screenId) return; // stale async load
       this.currentScreen = screenObj;
+      this._applyScreenDefaultMetrics(screenObj);
       this._populateScreenMeta(screenObj);
       this.renderCurrentVariant();
     }
@@ -315,6 +403,7 @@
       if (scroll && matches[0] && typeof matches[0].el.scrollIntoView === 'function') {
         matches[0].el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
       }
+      this._updateElementMetrics();
       return true;
     }
 

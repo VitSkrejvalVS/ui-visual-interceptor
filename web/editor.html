@@ -72,13 +72,15 @@
           </div>
           <div class="preview-toolbar-row preview-controls">
             <select id="variant-select" aria-label="Screen state or variant" title="Screen state / variant"></select>
-            <select id="device-select" aria-label="Preview device size" title="Preview device width">
-              <option value="320">Compact Mobile (320px)</option>
-              <option value="390" selected>Standard Mobile (390px)</option>
-              <option value="430">Large Mobile (430px)</option>
-              <option value="768">Tablet Portrait (768px)</option>
-              <option value="1024">Tablet Landscape (1024px)</option>
-              <option value="1440">Desktop (1440px)</option>
+            <select id="device-select" aria-label="Preview device size" title="Preview device size & aspect ratio">
+              <option value="auto" selected>Project Auto</option>
+              <option value="320">Compact Mobile (320×568 · 9:16)</option>
+              <option value="390">Standard Mobile (390×844 · 9:19.5)</option>
+              <option value="430">Large Mobile (430×932 · 9:19.5)</option>
+              <option value="198">Watch (198×242 · 9:11)</option>
+              <option value="768">Tablet Portrait (768×1024 · 3:4)</option>
+              <option value="1024">Tablet Landscape (1024×768 · 4:3)</option>
+              <option value="1440">Desktop (1440×900 · 16:10)</option>
               <option value="custom">Custom Width…</option>
             </select>
             <input id="custom-width" type="number" min="240" max="1920" step="10" value="390" hidden aria-label="Custom preview width in pixels">
@@ -98,12 +100,19 @@
           <div id="overflow-banner" class="overflow-banner" hidden></div>
         </div>
         <div id="preview-stage" class="preview-stage">
-          <div id="preview-viewport" class="preview-viewport" data-appearance="light">
+          <div id="preview-viewport" class="preview-viewport" data-appearance="light" data-device-class="mobile">
+            <div class="device-status-bar" aria-hidden="true">
+              <span>9:41</span>
+              <span class="device-notch"></span>
+              <span>5G 100%</span>
+            </div>
             <div id="preview-canvas" class="preview-canvas"></div>
+            <div class="device-home-bar" aria-hidden="true"></div>
           </div>
         </div>
         <footer class="preview-footer">
-          <span>Simplified static preview · Controls select copy only · Overflow measurements are advisory</span>
+          <div id="metrics-readout" class="metrics-readout">390×844 (9:19.5) · Fit</div>
+          <div id="element-metrics" class="element-metrics">Focus a textbox or click a preview control to inspect relative position, size, and font size.</div>
         </footer>
       </aside>
     </div>
