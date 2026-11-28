@@ -385,6 +385,27 @@
       return Boolean(ref && this.refElements.has(ref));
     }
 
+    _nodeContainsRef(node, ref) {
+      if (!node || typeof node !== 'object') return false;
+      if (node.textRef === ref || node.labelRef === ref || node.placeholderRef === ref) return true;
+      if (Array.isArray(node.children)) {
+        return node.children.some((c) => this._nodeContainsRef(c, ref));
+      }
+      return false;
+    }
+
+    ensureVariantForRef(ref) {
+      if (!ref || this.hasRef(ref) || !this.currentScreen) return this.hasRef(ref);
+      const variants = this.currentScreen.variants || [];
+      const match = variants.find((v) => v.id !== this.currentVariantId && this._nodeContainsRef(v.layout, ref));
+      if (!match) return false;
+      this.currentVariantId = match.id;
+      const varSel = $('variant-select');
+      if (varSel) varSel.value = match.id;
+      this.renderCurrentVariant();
+      return this.hasRef(ref);
+    }
+
     highlightRef(ref, opts = {}) {
       const scroll = opts.scroll !== false;
       this.highlightedRef = ref || null;

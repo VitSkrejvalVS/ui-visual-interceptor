@@ -358,7 +358,8 @@
     },
     section(node, ctx) {
       const el = document.createElement('section');
-      el.className = 'ui-node ui-section';
+      const isFooter = node.properties && node.properties.role === 'footer';
+      el.className = isFooter ? 'ui-node ui-section ui-footer-bar' : 'ui-node ui-section';
       applySafeStyles(el, node.properties);
       renderChildren(el, node, ctx);
       return el;
@@ -472,19 +473,33 @@
     chart(node) {
       const el = document.createElement('div');
       el.className = 'ui-node ui-chart';
-      const cap = document.createElement('div');
-      cap.style.fontSize = '12px';
-      cap.style.color = 'var(--ui-muted)';
-      cap.textContent = `Chart (${(node.properties && node.properties.chartKind) || 'synthetic preview'})`;
-      const bars = document.createElement('div');
-      bars.className = 'ui-chart-bars';
-      [38, 62, 48, 84, 70, 92, 56].forEach((h) => {
-        const b = document.createElement('div');
-        b.className = 'ui-chart-bar';
-        b.style.height = `${h}%`;
-        bars.appendChild(b);
-      });
-      el.append(cap, bars);
+      const kind = (node.properties && node.properties.chartKind) || 'bar';
+      if (kind === 'donut') {
+        const wrap = document.createElement('div');
+        wrap.className = 'ui-chart-donut-wrap';
+        const ring = document.createElement('div');
+        ring.className = 'ui-chart-donut';
+        const hole = document.createElement('div');
+        hole.className = 'ui-chart-donut-hole';
+        hole.textContent = 'Chart';
+        ring.appendChild(hole);
+        wrap.appendChild(ring);
+        el.appendChild(wrap);
+      } else {
+        const cap = document.createElement('div');
+        cap.style.fontSize = '12px';
+        cap.style.color = 'var(--ui-muted)';
+        cap.textContent = `Chart (${kind})`;
+        const bars = document.createElement('div');
+        bars.className = 'ui-chart-bars';
+        [38, 62, 48, 84, 70, 92, 56].forEach((h) => {
+          const b = document.createElement('div');
+          b.className = 'ui-chart-bar';
+          b.style.height = `${h}%`;
+          bars.appendChild(b);
+        });
+        el.append(cap, bars);
+      }
       applySafeStyles(el, node.properties);
       return el;
     },

@@ -61,8 +61,9 @@ class TestEditorServerFlow(unittest.TestCase):
         groups = [n for n in cat_state["screenTree"] if n.get("isGroup")]
         self.assertTrue(len(groups) >= 2)
 
-        # Verify lazy layout fetch for Group Overview (resolves via screenId or textRef overlap)
-        st_l, body_l = self._req("GET", "/layout?screen=groups.overview")
+        # Verify lazy layout fetch for Group Overview using the entry's mapped screenId
+        title_entry = next(x for x in cat_state["catalog"] if x.get("key") == "groups.overview.title" and x["locale"] == "en")
+        st_l, body_l = self._req("GET", f"/layout?screen={title_entry['screenId']}")
         self.assertEqual(st_l, 200)
         lay = json.loads(body_l)
         self.assertTrue(lay["ok"])

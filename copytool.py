@@ -328,6 +328,42 @@ def extract(rel: str, s: str) -> Tuple[List[Dict[str, Any]], int]:
     return out, unresolved
 
 
+def remap_entries_to_layout_screens(
+    catalog: List[Dict[str, Any]],
+    ref_screens: Dict[str, List[str]],
+    screen_info: Dict[str, Dict[str, str]],
+    screen_map: Dict[str, Any],
+) -> int:
+    """Assign each entry to the extracted layout screen that actually renders it.
+
+    Ensures the navigator screen and the visual preview always match. Explicit
+    screen-map.json overrides win. Keyed localization entries are remapped only
+    when used by exactly one screen; source literals prefer screens from their own file.
+    """
+    keys_ov = (screen_map or {}).get("keys", {}) if isinstance(screen_map, dict) else {}
+    files_ov = (screen_map or {}).get("files", {}) if isinstance(screen_map, dict) else {}
+    moved = 0
+    for x in catalog:
+        if (x.get("key") and x["key"] in keys_ov) or x.get("file") in files_ov:
+            continue
+        ref = x.get("key") or x["id"]
+        sids = [s for s in ref_screens.get(ref, []) if s in screen_info]
+        if not sids:
+            continue
+        if x.get("mode") != "manual" and len(sids) != 1:
+            continue
+        same_file = [s for s in sids if screen_info[s].get("source") == x.get("file")]
+        sid = (same_file or sids)[0]
+        info = screen_info[sid]
+        grp = info.get("group") or ""
+        x["screenId"] = sid
+        x["screen"] = info.get("name") or sid
+        x["screenGroup"] = grp
+        x["screenPath"] = [grp, x["screen"]] if grp else [x["screen"]]
+        moved += 1
+    return moved
+
+
 def scan(root: Path, review: Path, *, pregenerate: bool = False, verbose: bool = False) -> Dict[str, Any]:
     """Incrementally scan project texts, screen hierarchy, tokens and optional layouts."""
     if load(review / "changes.json", []):
@@ -385,6 +421,12 @@ def scan(root: Path, review: Path, *, pregenerate: bool = False, verbose: bool =
 
         extractor = PreviewExtractor(root, review)
         preview_summary = extractor.index_project(catalog, pregenerate=pregenerate)
+        remap_entries_to_layout_screens(
+            catalog,
+            preview_summary.pop("refScreens", {}) or {},
+            preview_summary.pop("screenInfo", {}) or {},
+            screen_map,
+        )
         # Update sharedScreens info on catalog entries if discovered
         shared_map = preview_summary.get("sharedKeyScreens") or {}
         for x in catalog:

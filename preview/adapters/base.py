@@ -17,6 +17,7 @@ class TextCatalogLookup:
         self.by_key: Dict[str, List[Dict[str, Any]]] = {}
         self.by_file_text: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
         self.by_text: Dict[str, List[Dict[str, Any]]] = {}
+        self.by_file_text_lines: Dict[Tuple[str, str], List[Tuple[int, Dict[str, Any]]]] = {}
 
         for entry in catalog:
             self.by_id[entry["id"]] = entry
@@ -27,8 +28,12 @@ class TextCatalogLookup:
             if isinstance(text, str):
                 self.by_file_text.setdefault((entry.get("file", ""), text), []).append(entry)
                 self.by_text.setdefault(text, []).append(entry)
+                loc = entry.get("locator") or ""
+                lm = re.match(r"line (\d+)", loc) if isinstance(loc, str) else None
+                if lm:
+                    self.by_file_text_lines.setdefault((entry.get("file", ""), text), []).append((int(lm.group(1)), entry))
 
-    def resolve(self, *, key: Optional[str] = None, text: Optional[str] = None, file_rel: Optional[str] = None) -> Optional[str]:
+    def resolve(self, *, key: Optional[str] = None, text: Optional[str] = None, file_rel: Optional[str] = None, line: Optional[int] = None) -> Optional[str]:
         """Resolve a localization key or literal string to a stable catalog reference.
 
         Returns the localization key when entries are keyed (so switching language updates
@@ -38,6 +43,10 @@ class TextCatalogLookup:
             return key
         if text and text in self.by_key:
             return text
+        if text and file_rel and line and (file_rel, text) in self.by_file_text_lines:
+            # Prefer the occurrence closest to the parsed source line (handles repeated literals)
+            _, e = min(self.by_file_text_lines[(file_rel, text)], key=lambda t: abs(t[0] - line))
+            return e.get("key") or e["id"]
         if text and file_rel and (file_rel, text) in self.by_file_text:
             e = self.by_file_text[(file_rel, text)][0]
             return e.get("key") or e["id"]

@@ -351,11 +351,14 @@
         }
         card.classList.add('active-entry');
         // Keep keyboard focus in textarea while highlighting & scrolling preview
-        if (preview.hasRef(ref)) {
+        if (preview.hasRef(ref) || preview.ensureVariantForRef(ref)) {
           preview.highlightRef(ref, { scroll: true });
         } else if (x.screenId && x.screenId !== state.selectedScreenId) {
           state.selectedScreenId = x.screenId;
-          preview.loadScreen(x.screenId).then(() => preview.highlightRef(ref, { scroll: true }));
+          preview.loadScreen(x.screenId).then(() => {
+            preview.ensureVariantForRef(ref);
+            preview.highlightRef(ref, { scroll: true });
+          });
           renderNavigator(filteredCatalog());
         }
       });

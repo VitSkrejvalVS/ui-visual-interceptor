@@ -221,7 +221,8 @@ class PreviewExtractor:
         # Extract either all changed files (when pregenerate=True or small project <= 25 source files)
         # or only index screen sources for lazy on-demand generation on larger projects
         total_sources = sum(len(fs) for _, fs in source_by_adapter)
-        should_extract_now = pregenerate or total_sources <= 25
+        # Extraction is fast (static parsing); always extract so text->screen mapping is accurate.
+        should_extract_now = pregenerate or total_sources <= 400
 
         for adapter, src_files in source_by_adapter:
             for p in src_files:
@@ -336,7 +337,13 @@ class PreviewExtractor:
             "sharedKeyScreens": shared_key_screens,
         }
         save_json(self.review / "preview-report.json", report)
-        return report
+        out = dict(report)
+        out["refScreens"] = {k: sorted(v) for k, v in key_to_screens.items()}
+        out["screenInfo"] = {
+            sid: {"name": sc.get("name", sid), "group": sc.get("group", ""), "source": sc.get("source", "")}
+            for sid, sc in resolved_screens.items()
+        }
+        return out
 
     def get_screen_layout(self, screen_id: str, catalog: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Return a single screen's layout from cache, or generate it lazily on demand."""

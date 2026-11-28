@@ -286,7 +286,7 @@ class _SwiftViewParser:
 
     def resolve_text(self, arg: str) -> Tuple[Optional[str], Optional[str]]:
         loc_key, raw_text = _extract_string_arg(arg)
-        ref = self.lookup.resolve(key=loc_key, text=raw_text, file_rel=self.file_rel)
+        ref = self.lookup.resolve(key=loc_key, text=raw_text, file_rel=self.file_rel, line=getattr(self, "_line", None))
         return ref, raw_text
 
     def parse_block(self, block: str, base_offset: int, depth: int = 0) -> List[Dict[str, Any]]:
@@ -544,6 +544,7 @@ class _SwiftViewParser:
         src = {"file": self.file_rel, "line": line}
         props: Dict[str, Any] = {}
         node: Optional[Dict[str, Any]] = None
+        self._line = line
 
         # Helper property/method inside the same struct
         if name in self.helper_bodies and name not in SWIFTUI_CONTAINERS and name not in SWIFTUI_CONTROLS:
@@ -565,6 +566,8 @@ class _SwiftViewParser:
                     if tref:
                         children.append(make_node(self.next_id("section-hdr"), "heading", text_ref=tref, properties={"level": 3, "fontSize": 13, "fontWeight": 600, "color": "var(--ui-muted)"}, source=src, synthetic_text=None if tref else raw_t))
             if body_str is not None:
+                if name == "Chart" and "SectorMark" in body_str:
+                    props["chartKind"] = "donut"
                 # Strip closure parameter prefix like "item in" for ForEach
                 cleaned_body = re.sub(r"^\s*[A-Za-z_][A-Za-z0-9_,\s\(\)]*\bin\b", "", body_str, count=1) if name in ("ForEach", "GeometryReader") else body_str
                 children.extend(self.parse_block(cleaned_body, body_offset, depth + 1))
@@ -937,7 +940,7 @@ class _SwiftViewParser:
                         make_node(
                             self.next_id("footer"),
                             "section",
-                            properties={"padding": 14, "backgroundColor": "var(--ui-surface)"},
+                            properties={"role": "footer", "padding": 14, "backgroundColor": "var(--ui-surface)"},
                             children=footer_children,
                         )
                     )
