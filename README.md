@@ -27,7 +27,17 @@ Typing updates all matching preview frames in place without touching disk until 
 
 ![UI Interceptor v3.2 Dark Mode Live Edit and Advisory Overflow Detection](docs/screenshots/editor-dark-overflow.png)
 
-*Screenshots captured from the live v3.2.0 editor running against a real multi-screen SwiftUI app with 1:1 sandboxed HTML/CSS replicas.*
+### Responsive iPad Landscape (1024×768) & 1-Click Orientation Rotation (`↻`)
+Adapts 1:1 replicas automatically across iPhone Portrait, iPhone Landscape, iPad Portrait, and iPad Landscape (`data-device-class` + `data-orientation`) — here showing a 55% / 45% iPad Landscape map-and-list split with automatic Swift adaptive color palette extraction.
+
+![UI Interceptor v3.2 iPad Landscape 2-Column Map Split](docs/screenshots/editor-ipad-landscape-light.png)
+
+### iPhone Landscape (844×390) Multi-View Gallery (Dark Mode)
+Rotate any device preset with `↻` to verify landscape layouts and multi-state views stacked cleanly without overlapping frames or portrait notches.
+
+![UI Interceptor v3.2 iPhone Landscape Dark Mode Multi-View Gallery](docs/screenshots/editor-iphone-landscape-dark.png)
+
+*Screenshots captured from the live v3.2.0 editor running against two real multi-screen SwiftUI apps with 1:1 sandboxed HTML/CSS replicas.*
 
 ---
 
