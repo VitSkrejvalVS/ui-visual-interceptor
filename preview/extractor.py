@@ -261,6 +261,19 @@ class PreviewExtractor:
 
                 for sc in sc_list:
                     sid = sc["id"]
+                    # Also register every screen struct as a composable component by its raw struct/component name
+                    raw_sym = (sc.get("frameworkMeta") or {}).get("struct") or (sc.get("frameworkMeta") or {}).get("component") or (sc.get("frameworkMeta") or {}).get("widget")
+                    if raw_sym:
+                        sym_id = slugify(raw_sym)
+                        if sym_id not in dep_graph.components:
+                            dep_graph.register_component(sym_id, {
+                                "id": sym_id,
+                                "name": raw_sym,
+                                "framework": sc.get("framework", ""),
+                                "source": rel,
+                                "dependencies": list(sc.get("dependencies") or []),
+                                "layout": sc["layout"],
+                            })
                     if sid in manual_layouts:
                         # Never overwrite manually authored layout
                         continue

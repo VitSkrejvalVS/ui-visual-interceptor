@@ -121,6 +121,25 @@ class DependencyGraph:
                     merged_props = dict(merged.get("properties") or {})
                     merged_props.update(node["properties"])
                     merged["properties"] = merged_props
+                # Preserve any trailing-closure / slot children passed to the component call site
+                passed_children = node.get("children")
+                if isinstance(passed_children, list) and passed_children:
+                    resolved_passed = [
+                        self.resolve_node_references(c, seen=next_seen, depth=depth + 1)
+                        for c in passed_children
+                        if isinstance(c, dict)
+                    ]
+                    if merged.get("type") in ("vstack", "hstack", "zstack", "section", "card", "scroll", "list", "form", "navigation"):
+                        merged["children"] = list(merged.get("children") or []) + resolved_passed
+                    else:
+                        merged = make_node(
+                            merged["id"],
+                            "vstack",
+                            properties={"spacing": 12},
+                            children=[merged] + resolved_passed,
+                            source=node.get("source"),
+                            confidence=merged.get("confidence", "high"),
+                        )
                 validated = validate_node(merged)
                 return validated if validated is not None else merged
         if isinstance(node.get("children"), list):

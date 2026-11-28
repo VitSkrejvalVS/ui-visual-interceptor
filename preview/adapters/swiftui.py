@@ -728,6 +728,7 @@ class _SwiftViewParser:
             # Reusable custom component or unsupported third-party component
             comp_slug = slugify(name)
             tref, raw_t = self.resolve_text(args_str) if args_str else (None, None)
+            slot_children = self.parse_block(body_str, body_offset, depth + 1) if body_str else []
             if name in self.known_views:
                 self.dependencies.add(comp_slug)
                 node = make_node(
@@ -736,6 +737,7 @@ class _SwiftViewParser:
                     text_ref=tref,
                     component_ref=comp_slug,
                     properties={"name": name},
+                    children=slot_children or None,
                     source=src,
                     confidence="high",
                 )
@@ -744,6 +746,8 @@ class _SwiftViewParser:
                 node = make_unsupported(self.next_id("unsupported"), name, line, "Unresolved custom SwiftUI view", self.file_rel)
                 if tref:
                     node["textRef"] = tref
+                if slot_children:
+                    node["children"] = slot_children
 
         if node is None:
             return None
