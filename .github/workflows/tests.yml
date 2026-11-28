@@ -1,0 +1,30 @@
+name: UI Interceptor Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.9", "3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Python unit, integration, security, API, and performance tests
+        run: python -m unittest discover -s tests -t . -p "test_*.py" -v
+      - name: Verify frontend JavaScript syntax
+        run: |
+          node --check web/components.js
+          node --check web/preview.js
+          node --check web/editor.js

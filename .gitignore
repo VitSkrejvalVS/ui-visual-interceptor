@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.ui-copy/
+*.egg-info/
+.pytest_cache/
