@@ -85,11 +85,16 @@
         selectScreen(entry.screenId, { focusEntryId: entry.id });
         return;
       }
-      focusEntryCard(entry.id);
+      focusEntryCard(entry.id, { fromPreview: true });
     },
     onOverflowChange(warningsMap) {
       state.overflowWarnings = warningsMap;
       updateOverflowBadges();
+    },
+    onNavigateScreen(screenId) {
+      if (screenId && screenId !== state.selectedScreenId) {
+        selectScreen(screenId);
+      }
     },
   });
 
@@ -109,7 +114,7 @@
     }
   }
 
-  function focusEntryCard(entryId) {
+  function focusEntryCard(entryId, opts = {}) {
     state.activeEntryId = entryId;
     for (const c of document.querySelectorAll('.entry.active-entry')) {
       c.classList.remove('active-entry');
@@ -120,7 +125,9 @@
     card.scrollIntoView({ behavior: 'smooth', block: 'center' });
     const ta = card.querySelector('textarea');
     if (ta) {
+      if (opts.fromPreview) state._fromPreviewClick = true;
       ta.focus({ preventScroll: true });
+      state._fromPreviewClick = false;
     }
     // On mobile narrow view, switch back to editor tab so user sees focused input
     const ws = $('workspace');
@@ -350,9 +357,13 @@
           c.classList.remove('active-entry');
         }
         card.classList.add('active-entry');
-        // Keep keyboard focus in textarea while highlighting & scrolling preview
-        if (preview.hasRef(ref) || preview.ensureVariantForRef(ref)) {
-          preview.highlightRef(ref, { scroll: true });
+        const fromPreview = Boolean(state._fromPreviewClick);
+        // Keep keyboard focus in textarea while revealing variant/sheet, highlighting & scrolling preview
+        if (!fromPreview) {
+          preview.ensureVariantForRef(ref);
+        }
+        if (preview.hasRef(ref)) {
+          preview.highlightRef(ref, { scroll: !fromPreview });
         } else if (x.screenId && x.screenId !== state.selectedScreenId) {
           state.selectedScreenId = x.screenId;
           preview.loadScreen(x.screenId).then(() => {

@@ -153,7 +153,8 @@ class TestSecurityBoundaries(unittest.TestCase):
     def test_replica_sanitizer_blocks_xss_scripts_and_remote_css(self) -> None:
         malicious_replica = (
             "<style>@import url(https://evil.example/a.css); .x { background: url(https://evil.example/b.png); color: var(--ui-text); }</style>"
-            "<div onclick='alert(1)' data-text-ref='safe.title'>Hello</div>"
+            "<section data-variant='default' data-variant-label='Main'><div onclick='alert(1)' data-text-ref='safe.title'>Hello</div></section>"
+            "<div data-sheet='add-item' data-sheet-label='Add Sheet'><div class='sheet-card'>Modal</div></div>"
             "<script>window.pwned = true;</script>"
             "<img src='javascript:alert(1)' onerror='alert(2)'>"
             "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='10'/></svg>"
@@ -174,6 +175,8 @@ class TestSecurityBoundaries(unittest.TestCase):
         self.assertIn('data-text-ref="safe.title"', rep["html"])
         self.assertIn("<svg", rep["html"])
         self.assertEqual(rep["refs"], ["safe.title"])
+        self.assertEqual(rep["variants"], [{"id": "default", "name": "Main"}])
+        self.assertEqual(rep["sheets"], [{"id": "add-item", "name": "Add Sheet"}])
 
     def test_script_injection_rejected_in_direct_localization_edit(self) -> None:
         entry = self.app.catalog[0]

@@ -53,6 +53,69 @@
   border-radius: 999px;
 }
 
+.mode-pill.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.preview-stage.gallery-mode {
+  flex-wrap: wrap;
+  gap: 20px;
+  align-content: flex-start;
+  justify-content: center;
+}
+
+.preview-frame-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.preview-frame-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.preview-frame-label:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.preview-frame-label .frame-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #e8eef6;
+  color: var(--primary);
+}
+
+.preview-frame-box {
+  position: relative;
+  overflow: visible;
+  flex: none;
+}
+
+.preview-frame-box > .preview-viewport {
+  transform-origin: top left;
+}
+
 .replica-frame {
   width: 100%;
   height: 100%;

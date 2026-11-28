@@ -110,6 +110,8 @@ class _ReplicaSanitizer(HTMLParser):
         self.text_refs: Set[str] = set()
         self.variants: List[Dict[str, str]] = []
         self._seen_variants: Set[str] = set()
+        self.sheets: List[Dict[str, str]] = []
+        self._seen_sheets: Set[str] = set()
 
     def _clean_attrs(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> List[Tuple[str, str]]:
         cleaned: List[Tuple[str, str]] = []
@@ -144,6 +146,11 @@ class _ReplicaSanitizer(HTMLParser):
                 if vid not in self._seen_variants:
                     self._seen_variants.add(vid)
                     self.variants.append({"id": vid, "name": vid.replace("-", " ").replace("_", " ").title()})
+            if k == "data-sheet" and v.strip():
+                sid = v.strip()
+                if sid not in self._seen_sheets:
+                    self._seen_sheets.add(sid)
+                    self.sheets.append({"id": sid, "name": sid.replace("-", " ").replace("_", " ").title()})
             cleaned.append((k, v))
         return cleaned
 
@@ -160,7 +167,7 @@ class _ReplicaSanitizer(HTMLParser):
             return
         if t not in SAFE_HTML_TAGS:
             return
-        # Update variant display label if data-variant-label is provided
+        # Update variant / sheet display label if provided
         attr_map = {k.lower(): (v or "") for k, v in attrs}
         if "data-variant" in attr_map and "data-variant-label" in attr_map:
             vid = attr_map["data-variant"].strip()
@@ -173,6 +180,17 @@ class _ReplicaSanitizer(HTMLParser):
                     for item in self.variants:
                         if item["id"] == vid:
                             item["name"] = vlabel
+        if "data-sheet" in attr_map and "data-sheet-label" in attr_map:
+            sid = attr_map["data-sheet"].strip()
+            slabel = attr_map["data-sheet-label"].strip()
+            if sid and slabel:
+                if sid not in self._seen_sheets:
+                    self._seen_sheets.add(sid)
+                    self.sheets.append({"id": sid, "name": slabel})
+                else:
+                    for item in self.sheets:
+                        if item["id"] == sid:
+                            item["name"] = slabel
         clean = self._clean_attrs(t, attrs)
         attr_str = "".join(f' {k}="{html.escape(v, quote=True)}"' for k, v in clean)
         self.parts.append(f"<{t}{attr_str}>")
@@ -234,6 +252,7 @@ def sanitize_replica_html(raw_html: str) -> Dict[str, Any]:
         "html": "".join(parser.parts),
         "refs": sorted(parser.text_refs),
         "variants": parser.variants,
+        "sheets": parser.sheets,
     }
 
 
