@@ -40,6 +40,30 @@
   width: 72px;
 }
 
+.rotate-btn {
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.preview-viewport[data-orientation="landscape"] .device-notch {
+  display: none;
+}
+
+.preview-viewport[data-orientation="landscape"][data-device-class="mobile"] {
+  border-radius: 26px;
+}
+
+.preview-viewport[data-orientation="landscape"] .device-status-bar {
+  padding: 5px 18px 3px;
+  font-size: 11px;
+}
+
+.preview-viewport[data-orientation="landscape"] .device-home-bar {
+  padding: 5px 0 4px;
+}
+
 .preview-badges {
   display: flex;
   align-items: center;
@@ -200,7 +224,7 @@
   --ui-radius-lg: 20px;
 
   width: 390px;
-  min-height: 640px;
+  min-height: 0;
   background: var(--ui-background);
   color: var(--ui-text);
   border: 6px solid #1e2430;

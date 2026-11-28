@@ -79,14 +79,16 @@
             <select id="device-select" aria-label="Preview device size" title="Preview device size & aspect ratio">
               <option value="auto" selected>Project Auto</option>
               <option value="320">Compact Mobile (320×568 · 9:16)</option>
-              <option value="390">Standard Mobile (390×844 · 9:19.5)</option>
+              <option value="390">iPhone Portrait (390×844 · 9:19.5)</option>
+              <option value="844x390">iPhone Landscape (844×390 · 19.5:9)</option>
               <option value="430">Large Mobile (430×932 · 9:19.5)</option>
               <option value="198">Watch (198×242 · 9:11)</option>
-              <option value="768">Tablet Portrait (768×1024 · 3:4)</option>
-              <option value="1024">Tablet Landscape (1024×768 · 4:3)</option>
+              <option value="768">iPad Portrait (768×1024 · 3:4)</option>
+              <option value="1024">iPad Landscape (1024×768 · 4:3)</option>
               <option value="1440">Desktop (1440×900 · 16:10)</option>
               <option value="custom">Custom Width…</option>
             </select>
+            <button id="rotate-btn" class="secondary-btn rotate-btn" type="button" title="Rotate Portrait / Landscape">↻</button>
             <input id="custom-width" type="number" min="240" max="1920" step="10" value="390" hidden aria-label="Custom preview width in pixels">
             <select id="zoom-select" aria-label="Preview zoom">
               <option value="fit" selected>Fit</option>

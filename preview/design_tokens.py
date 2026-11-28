@@ -132,15 +132,19 @@ def _map_semantic_color(name: str, hex_val: str, target_colors: Dict[str, str], 
         target_colors["accent"] = clean
     elif "secondary" in lower:
         target_colors["secondary"] = clean
+    elif "muted" in lower:
+        target_colors["muted"] = clean
     elif any(k in lower for k in ("surface", "card", "elevated")):
         target_colors["surface"] = clean
     elif any(k in lower for k in ("background", "canvas", "bg")):
         target_colors["background"] = clean
-    elif any(k in lower for k in ("danger", "error", "destructive")):
+    elif any(k in lower for k in ("danger", "error", "destructive", "incorrect")):
         target_colors["destructive"] = clean
-    elif "success" in lower:
+    elif any(k in lower for k in ("success", "correct")):
         target_colors["success"] = clean
-    elif any(k in lower for k in ("border", "divider", "stroke", "separator")):
+    elif lower in ("selection", "tint") or ("tint" in lower and "border" not in lower):
+        target_colors["tint"] = clean
+    elif (any(k in lower for k in ("border", "divider", "stroke", "separator")) and not lower.startswith("map") and "selection" not in lower):
         target_colors["border"] = clean
     elif any(k in lower for k in ("foreground", "ink", "text")):
         target_colors["text"] = clean
@@ -219,12 +223,26 @@ def extract_css_tokens(content: str) -> Tuple[Dict[str, str], Dict[str, str], Di
     return light_colors, dark_colors, spacing, radius
 
 
-def extract_swift_tokens(content: str) -> Tuple[Dict[str, str], Dict[str, str], Dict[str, int], Dict[str, int]]:
-    """Extract static Swift design constants (Theme / DesignTokens / Colors)."""
+SWIFT_ADAPTIVE_HEX_RE = re.compile(
+    r"(?:static\s+)?(?:let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[A-Za-z_]*adaptive[A-Za-z_]*\s*\(\s*(?:light\s*:\s*)?0x([0-9a-fA-F]{6})\s*,\s*(?:dark\s*:\s*)?0x([0-9a-fA-F]{6})\s*\)"
+)
+
+
+def extract_swift_tokens(content: str) -> Tuple[Dict[str, str], Dict[str, str], Dict[str, str], Dict[str, str], Dict[str, int], Dict[str, int]]:
+    """Extract static Swift design constants (Theme / DesignTokens / Palette / Colors)."""
     colors: Dict[str, str] = {}
+    dark_colors: Dict[str, str] = {}
     named: Dict[str, str] = {}
+    dark_named: Dict[str, str] = {}
     spacing: Dict[str, int] = {}
     radius: Dict[str, int] = {}
+
+    for m in SWIFT_ADAPTIVE_HEX_RE.finditer(content):
+        name = m.group(1)
+        light_hex = f"#{m.group(2).upper()}"
+        dark_hex = f"#{m.group(3).upper()}"
+        _map_semantic_color(name, light_hex, colors, named)
+        _map_semantic_color(name, dark_hex, dark_colors, dark_named)
 
     for m in SWIFT_HEX_COLOR_RE.finditer(content):
         name = m.group(1)
@@ -257,7 +275,7 @@ def extract_swift_tokens(content: str) -> Tuple[Dict[str, str], Dict[str, str], 
                 else:
                     spacing["medium"] = n
 
-    return colors, named, spacing, radius
+    return colors, dark_colors, named, dark_named, spacing, radius
 
 
 def extract_flutter_tokens(content: str) -> Dict[str, str]:
@@ -321,10 +339,12 @@ def extract_design_tokens(root: Path, all_files: List[Path]) -> Dict[str, Any]:
                 tokens["radius"].update(rad)
                 extracted_sources.append(p.relative_to(root).as_posix())
         elif suf == ".swift":
-            sc, sn, sp, rad = extract_swift_tokens(text)
-            if sc or sn or sp or rad:
+            sc, sdc, sn, sdn, sp, rad = extract_swift_tokens(text)
+            if sc or sdc or sn or sdn or sp or rad:
                 tokens["colors"].update(sc)
+                tokens["darkColors"].update(sdc)
                 tokens["namedColors"].update(sn)
+                tokens["namedDarkColors"].update(sdn)
                 tokens["spacing"].update(sp)
                 tokens["radius"].update(rad)
                 extracted_sources.append(p.relative_to(root).as_posix())

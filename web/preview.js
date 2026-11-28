@@ -16,10 +16,11 @@
   const DEVICE_PRESETS = {
     '198': { width: 198, height: 242, ratio: '9:11', platform: 'watchOS' },
     '320': { width: 320, height: 568, ratio: '9:16', platform: 'iOS Compact' },
-    '390': { width: 390, height: 844, ratio: '9:19.5', platform: 'iOS' },
-    '430': { width: 430, height: 932, ratio: '9:19.5', platform: 'iOS Large' },
-    '768': { width: 768, height: 1024, ratio: '3:4', platform: 'Tablet' },
-    '1024': { width: 1024, height: 768, ratio: '4:3', platform: 'Tablet' },
+    '390': { width: 390, height: 844, ratio: '9:19.5', platform: 'iPhone Portrait' },
+    '844x390': { width: 844, height: 390, ratio: '19.5:9', platform: 'iPhone Landscape' },
+    '430': { width: 430, height: 932, ratio: '9:19.5', platform: 'iPhone Large' },
+    '768': { width: 768, height: 1024, ratio: '3:4', platform: 'iPad Portrait' },
+    '1024': { width: 1024, height: 768, ratio: '4:3', platform: 'iPad Landscape' },
     '1440': { width: 1440, height: 900, ratio: '16:10', platform: 'Desktop' },
   };
 
@@ -105,6 +106,37 @@
       const confBtn = $('confidence-badge');
       const modeBtn = $('replica-mode-btn');
       const allViewsBtn = $('all-views-btn');
+      const rotateBtn = $('rotate-btn');
+
+      if (rotateBtn) {
+        rotateBtn.addEventListener('click', () => {
+          const prevW = this.deviceWidth;
+          this.deviceWidth = this.deviceHeight;
+          this.deviceHeight = prevW;
+          if (this.deviceRatio && this.deviceRatio.includes(':')) {
+            const parts = this.deviceRatio.split(':');
+            if (parts.length === 2) this.deviceRatio = `${parts[1]}:${parts[0]}`;
+          }
+          if (this.deviceWidth > this.deviceHeight) {
+            this.devicePlatform = this.devicePlatform.replace(/\s*Portrait/i, '') + (/\bLandscape\b/i.test(this.devicePlatform) ? '' : ' Landscape');
+          } else {
+            this.devicePlatform = this.devicePlatform.replace(/\s*Landscape/i, '') + (/\bPortrait\b/i.test(this.devicePlatform) ? '' : ' Portrait');
+          }
+          const matchPreset = Object.entries(DEVICE_PRESETS).find(
+            ([, p]) => p.width === this.deviceWidth && p.height === this.deviceHeight
+          );
+          if (matchPreset) {
+            this.deviceMode = matchPreset[0];
+            deviceSel.value = matchPreset[0];
+            this.deviceRatio = matchPreset[1].ratio;
+            this.devicePlatform = matchPreset[1].platform;
+          } else {
+            this.deviceMode = 'rotated';
+          }
+          this.applyViewportGeometry();
+          this.scheduleOverflowCheck();
+        });
+      }
 
       if (modeBtn) {
         modeBtn.addEventListener('click', () => {
@@ -331,7 +363,7 @@
     }
 
     _applyTokensToIframe(iframe, payload) {
-      if (!iframe || !iframe.contentDocument) return;
+      if (!iframe || !iframe.contentDocument || !iframe.contentDocument.documentElement) return;
       const iRoot = iframe.contentDocument.documentElement;
       iRoot.dataset.appearance = payload.mode;
       for (const [k, v] of Object.entries(payload.merged)) {
@@ -358,10 +390,28 @@
       }
     }
 
+    _computeDeviceMeta() {
+      const minDim = Math.min(this.deviceWidth, this.deviceHeight);
+      const maxDim = Math.max(this.deviceWidth, this.deviceHeight);
+      const orientation = this.deviceWidth > this.deviceHeight ? 'landscape' : 'portrait';
+      const deviceClass = maxDim >= 1200 && minDim >= 720
+        ? 'desktop'
+        : (minDim >= 700 ? 'tablet' : 'mobile');
+      return { orientation, deviceClass };
+    }
+
+    _syncIframeEnvironment(iframe) {
+      if (!iframe || !iframe.contentDocument || !iframe.contentDocument.documentElement) return;
+      const iRoot = iframe.contentDocument.documentElement;
+      const { orientation, deviceClass } = this._computeDeviceMeta();
+      iRoot.dataset.orientation = orientation;
+      iRoot.dataset.deviceClass = deviceClass;
+    }
+
     applyViewportGeometry() {
       const stage = $('preview-stage');
       if (!stage) return;
-      const deviceClass = this.deviceWidth >= 1024 ? 'desktop' : (this.deviceWidth >= 700 ? 'tablet' : 'mobile');
+      const { orientation, deviceClass } = this._computeDeviceMeta();
       const availW = Math.max(180, stage.clientWidth - 32);
       const availH = Math.max(260, stage.clientHeight - 32);
 
@@ -382,6 +432,7 @@
           item.viewport.style.width = `${this.deviceWidth}px`;
           item.viewport.style.height = `${this.deviceHeight}px`;
           item.viewport.dataset.deviceClass = deviceClass;
+          item.viewport.dataset.orientation = orientation;
           item.viewport.style.transform = scale === 1 ? '' : `scale(${scale.toFixed(3)})`;
           item.viewport.style.marginBottom = '0px';
           if (item.box) {
@@ -395,6 +446,7 @@
         vp.style.width = `${this.deviceWidth}px`;
         vp.style.height = `${this.deviceHeight}px`;
         vp.dataset.deviceClass = deviceClass;
+        vp.dataset.orientation = orientation;
         if (this.zoomMode === 'fit') {
           scale = Math.min(1, availW / this.deviceWidth, availH / this.deviceHeight);
         } else {
@@ -403,6 +455,10 @@
         vp.style.transform = scale === 1 ? '' : `scale(${scale.toFixed(3)})`;
         const extraH = Math.round(this.deviceHeight * (1 - scale));
         vp.style.marginBottom = extraH > 0 ? `-${extraH}px` : '0px';
+      }
+
+      for (const item of this.activeIframes) {
+        this._syncIframeEnvironment(item.iframe);
       }
 
       const readout = $('metrics-readout');
@@ -886,6 +942,7 @@
         }
 
         this._applyTokensToIframe(iframe, this._computeTokenPayload());
+        this._syncIframeEnvironment(iframe);
         if (this.highlightedRef) {
           if (opts.interactive) this.ensureVariantForRef(this.highlightedRef);
           this.highlightRef(this.highlightedRef, { scroll: false });
