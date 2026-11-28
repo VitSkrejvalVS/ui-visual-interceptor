@@ -26,8 +26,12 @@
     constructor(callbacks) {
       this.callbacks = callbacks; // { resolveText, onSelectRef, onOverflowChange }
       this.layoutCache = new Map();
+      this.replicaCache = new Map();
       this.currentScreenId = null;
       this.currentScreen = null;
+      this.currentReplica = null;
+      this.renderMode = 'replica'; // 'replica' (when available) or 'ir'
+      this.activeIframe = null;
       this.currentVariantId = 'default';
       this.tokens = null;
       this.refElements = new Map(); // textRef -> [{ el, textTarget, node }]
@@ -76,6 +80,15 @@
       const zoomSel = $('zoom-select');
       const appSel = $('appearance-select');
       const confBtn = $('confidence-badge');
+      const modeBtn = $('replica-mode-btn');
+
+      if (modeBtn) {
+        modeBtn.addEventListener('click', () => {
+          this.renderMode = this.renderMode === 'replica' ? 'ir' : 'replica';
+          this._syncModeButton();
+          this.renderCurrentVariant();
+        });
+      }
 
       variantSel.addEventListener('change', () => {
         this.currentVariantId = variantSel.value;
@@ -185,6 +198,23 @@
       if (rad.small) vp.style.setProperty('--ui-radius-sm', `${rad.small}px`);
       if (rad.medium) vp.style.setProperty('--ui-radius-md', `${rad.medium}px`);
       if (rad.large) vp.style.setProperty('--ui-radius-lg', `${rad.large}px`);
+
+      // Sync appearance & design tokens into active 1:1 HTML replica iframe
+      if (this.activeIframe && this.activeIframe.contentDocument) {
+        const iRoot = this.activeIframe.contentDocument.documentElement;
+        iRoot.dataset.appearance = mode;
+        for (const [k, v] of Object.entries(merged)) {
+          if (typeof v === 'string') iRoot.style.setProperty(`--ui-${k}`, v);
+        }
+        const named = mode === 'dark'
+          ? (this.tokens && this.tokens.namedDarkColors) || {}
+          : (this.tokens && this.tokens.namedColors) || {};
+        for (const [nk, nv] of Object.entries(named)) {
+          if (typeof nv === 'string' && /^[a-zA-Z0-9_-]+$/.test(nk)) {
+            iRoot.style.setProperty(`--color-${nk.toLowerCase()}`, nv);
+          }
+        }
+      }
     }
 
     applyViewportGeometry() {
@@ -225,9 +255,12 @@
       const primary = this.refElements.get(this.highlightedRef)[0];
       const canvas = $('preview-canvas');
       if (!primary || !canvas) return;
-      const cRect = canvas.getBoundingClientRect();
+      const inIframe = this.activeIframe && primary.el.ownerDocument === this.activeIframe.contentDocument;
+      const cRect = inIframe
+        ? this.activeIframe.contentDocument.documentElement.getBoundingClientRect()
+        : canvas.getBoundingClientRect();
       const eRect = primary.el.getBoundingClientRect();
-      const scaleX = cRect.width > 0 ? this.deviceWidth / cRect.width : 1;
+      const scaleX = inIframe ? 1 : (cRect.width > 0 ? this.deviceWidth / cRect.width : 1);
       const x = Math.round((eRect.left - cRect.left) * scaleX);
       const y = Math.round((eRect.top - cRect.top) * scaleX);
       const w = Math.round(eRect.width * scaleX);
@@ -235,10 +268,12 @@
       const xPct = Math.round((x / Math.max(1, this.deviceWidth)) * 100);
       const yPct = Math.round((y / Math.max(1, this.deviceHeight)) * 100);
       const wPct = Math.round((w / Math.max(1, this.deviceWidth)) * 100);
-      const cs = getComputedStyle(primary.textTarget);
+      const win = primary.textTarget.ownerDocument.defaultView || window;
+      const cs = win.getComputedStyle(primary.textTarget);
       const fSize = Math.round(parseFloat(cs.fontSize) || 14);
       const fWeight = cs.fontWeight || '400';
-      out.textContent = `${primary.node.type} · pos (${x}, ${y}) [${xPct}%, ${yPct}%] · ${w}×${h}px (${wPct}% W) · font ${fSize}px/${fWeight}`;
+      const labelType = (primary.node && primary.node.type) || primary.el.tagName.toLowerCase();
+      out.textContent = `${labelType} · pos (${x}, ${y}) [${xPct}%, ${yPct}%] · ${w}×${h}px (${wPct}% W) · font ${fSize}px/${fWeight}`;
     }
 
     async loadScreen(screenId) {
@@ -247,7 +282,8 @@
       $('preview-screen-title').textContent = 'Loading preview…';
 
       let screenObj = this.layoutCache.get(screenId);
-      if (!screenObj) {
+      let replicaObj = this.replicaCache.has(screenId) ? this.replicaCache.get(screenId) : undefined;
+      if (!screenObj || replicaObj === undefined) {
         try {
           const res = await fetch(`/layout?screen=${encodeURIComponent(screenId)}`);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -256,7 +292,9 @@
             throw new Error(json.error || 'Preview unavailable');
           }
           screenObj = json.screen;
+          replicaObj = json.replica || null;
           this.layoutCache.set(screenId, screenObj);
+          this.replicaCache.set(screenId, replicaObj);
         } catch (err) {
           this.renderError(screenId, err.message);
           return;
@@ -265,30 +303,49 @@
 
       if (this.currentScreenId !== screenId) return; // stale async load
       this.currentScreen = screenObj;
+      this.currentReplica = replicaObj;
+      this.renderMode = replicaObj ? 'replica' : 'ir';
+      this._syncModeButton();
       this._applyScreenDefaultMetrics(screenObj);
-      this._populateScreenMeta(screenObj);
+      this._populateScreenMeta(screenObj, replicaObj);
       this.renderCurrentVariant();
     }
 
-    _populateScreenMeta(screenObj) {
+    _syncModeButton() {
+      const btn = $('replica-mode-btn');
+      if (!btn) return;
+      if (!this.currentReplica) {
+        btn.hidden = true;
+        return;
+      }
+      btn.hidden = false;
+      btn.textContent = this.renderMode === 'replica' ? '1:1 HTML' : 'IR View';
+    }
+
+    _populateScreenMeta(screenObj, replicaObj) {
       $('preview-screen-title').textContent = screenObj.name || screenObj.id;
 
       // Confidence pill & inspector drawer
-      const conf = (screenObj.confidence || 'medium').toLowerCase();
+      const useReplica = Boolean(replicaObj && this.renderMode === 'replica');
+      const conf = useReplica ? 'high' : (screenObj.confidence || 'medium').toLowerCase();
       const pill = $('confidence-badge');
-      pill.textContent = `${conf.charAt(0).toUpperCase() + conf.slice(1)} · ${screenObj.framework || 'generic'}`;
+      pill.textContent = useReplica
+        ? `1:1 Replica · ${screenObj.framework || 'html'}`
+        : `${conf.charAt(0).toUpperCase() + conf.slice(1)} · ${screenObj.framework || 'generic'}`;
       pill.className = `confidence-pill conf-${conf}`;
 
       const drawer = $('confidence-drawer');
       drawer.replaceChildren();
       drawer.hidden = true;
       const summary = document.createElement('div');
-      summary.textContent = `Framework: ${screenObj.framework || 'generic'} · Source: ${screenObj.source || 'catalog fallback'}${screenObj.manual ? ' · Manual/Agent layout' : ''}`;
+      summary.textContent = useReplica
+        ? `1:1 Sandboxed HTML/CSS Replica · Bound refs: ${(replicaObj.refs || []).length} · Source: ${screenObj.source || 'cached preview'}`
+        : `Framework: ${screenObj.framework || 'generic'} · Source: ${screenObj.source || 'catalog fallback'}${screenObj.manual ? ' · Manual/Agent layout' : ''}`;
       drawer.appendChild(summary);
 
       const reasons = screenObj.confidenceReasons || [];
       const unsupported = screenObj.unsupported || [];
-      if (reasons.length || unsupported.length) {
+      if (!useReplica && (reasons.length || unsupported.length)) {
         const ul = document.createElement('ul');
         for (const r of reasons) {
           const li = document.createElement('li');
@@ -303,19 +360,21 @@
         drawer.appendChild(ul);
       }
 
-      // Populate variants dropdown
+      // Populate variants dropdown (prefer replica variants when in replica mode)
       const varSel = $('variant-select');
       varSel.replaceChildren();
-      const variants = Array.isArray(screenObj.variants) && screenObj.variants.length
-        ? screenObj.variants
-        : [{ id: 'default', name: 'Default', source: 'extracted', layout: screenObj.layout }];
+      const variants = (useReplica && Array.isArray(replicaObj.variants) && replicaObj.variants.length)
+        ? replicaObj.variants.map((v) => ({ id: v.id, name: v.name, source: 'replica' }))
+        : (Array.isArray(screenObj.variants) && screenObj.variants.length
+            ? screenObj.variants
+            : [{ id: 'default', name: 'Default', source: 'extracted', layout: screenObj.layout }]);
 
       const prevVar = this.currentVariantId;
       let hasPrev = false;
       for (const v of variants) {
         const opt = document.createElement('option');
         opt.value = v.id;
-        const tag = v.source && v.source !== 'extracted' ? ` (${v.source})` : '';
+        const tag = v.source && v.source !== 'extracted' && v.source !== 'replica' ? ` (${v.source})` : '';
         opt.textContent = `${v.name}${tag}`;
         varSel.appendChild(opt);
         if (v.id === prevVar) hasPrev = true;
@@ -328,12 +387,18 @@
       const canvas = $('preview-canvas');
       canvas.replaceChildren();
       this.refElements.clear();
+      this.activeIframe = null;
 
       if (!this.currentScreen) {
         const msg = document.createElement('div');
         msg.className = 'preview-empty-msg';
         msg.textContent = 'Select a screen to inspect its visual context.';
         canvas.appendChild(msg);
+        return;
+      }
+
+      if (this.currentReplica && this.renderMode === 'replica') {
+        this._renderSandboxedReplica(canvas, this.currentReplica);
         return;
       }
 
@@ -370,6 +435,82 @@
       this.scheduleOverflowCheck();
     }
 
+    _renderSandboxedReplica(canvas, replicaObj) {
+      const iframe = document.createElement('iframe');
+      iframe.className = 'replica-frame';
+      // Script execution is strictly disabled inside the sandboxed iframe
+      iframe.setAttribute('sandbox', 'allow-same-origin');
+      iframe.setAttribute('title', `1:1 visual replica of ${this.currentScreen.name || this.currentScreen.id}`);
+
+      const bridgeCss = `
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; width: 100%; min-height: 100%; background: var(--ui-background, #f3f3f8); color: var(--ui-text, #1c2026); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+        [data-text-ref] { cursor: pointer; transition: outline-color 0.12s ease, box-shadow 0.12s ease; }
+        [data-text-ref]:hover { outline: 1.5px dashed rgba(37, 99, 235, 0.65); outline-offset: 2px; border-radius: 4px; }
+        .preview-highlight { outline: 2.5px solid #2563eb !important; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.28) !important; border-radius: 6px; }
+        .preview-overflow-warn { outline: 2px dashed #ea580c !important; outline-offset: 1px; }
+        [data-variant-hidden="true"] { display: none !important; }
+      `;
+
+      iframe.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${bridgeCss}</style></head><body>${replicaObj.html}</body></html>`;
+      iframe.addEventListener('load', () => {
+        if (this.activeIframe !== iframe) return;
+        const doc = iframe.contentDocument;
+        if (!doc) return;
+
+        // Filter variants if replica declares [data-variant] sections
+        const varSections = doc.querySelectorAll('[data-variant]');
+        if (varSections.length) {
+          for (const sec of varSections) {
+            sec.dataset.variantHidden = sec.dataset.variant === this.currentVariantId ? 'false' : 'true';
+          }
+        }
+
+        // Bind every [data-text-ref] node inside the sandboxed replica
+        const nodes = doc.querySelectorAll('[data-text-ref]');
+        for (const el of nodes) {
+          const ref = el.getAttribute('data-text-ref');
+          if (!ref) continue;
+          const fallbackText = el.textContent;
+          const resolved = this.callbacks.resolveText(ref, fallbackText);
+          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+            el.setAttribute('placeholder', resolved.value);
+          } else {
+            el.textContent = resolved.value;
+          }
+          el.setAttribute('tabindex', '0');
+          if (!this.refElements.has(ref)) this.refElements.set(ref, []);
+          this.refElements.get(ref).push({
+            el,
+            textTarget: el,
+            node: { id: el.id || ref, type: el.dataset.uiType || el.tagName.toLowerCase(), syntheticText: fallbackText, properties: {} },
+          });
+          const activate = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.highlightRef(ref, { scroll: false });
+            this.callbacks.onSelectRef(ref, el.id || ref);
+          };
+          el.addEventListener('click', activate);
+          el.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') activate(ev);
+          });
+        }
+
+        this.applyTokens();
+        this.applyViewportGeometry();
+        if (this.highlightedRef) {
+          this.ensureVariantForRef(this.highlightedRef);
+          this.highlightRef(this.highlightedRef, { scroll: false });
+        }
+        this.scheduleOverflowCheck();
+      });
+
+      this.activeIframe = iframe;
+      canvas.appendChild(iframe);
+      this.applyViewportGeometry();
+    }
+
     renderError(screenId, message) {
       const canvas = $('preview-canvas');
       canvas.replaceChildren();
@@ -395,7 +536,25 @@
     }
 
     ensureVariantForRef(ref) {
-      if (!ref || this.hasRef(ref) || !this.currentScreen) return this.hasRef(ref);
+      if (!ref || !this.currentScreen) return false;
+      // Handle 1:1 HTML replica variants ([data-variant])
+      if (this.currentReplica && this.renderMode === 'replica' && this.activeIframe && this.activeIframe.contentDocument) {
+        const doc = this.activeIframe.contentDocument;
+        const target = doc.querySelector(`[data-text-ref="${CSS.escape(ref)}"]`);
+        if (!target) return false;
+        const vSec = target.closest('[data-variant]');
+        if (vSec && vSec.dataset.variant && vSec.dataset.variant !== this.currentVariantId) {
+          this.currentVariantId = vSec.dataset.variant;
+          const varSel = $('variant-select');
+          if (varSel) varSel.value = this.currentVariantId;
+          for (const sec of doc.querySelectorAll('[data-variant]')) {
+            sec.dataset.variantHidden = sec.dataset.variant === this.currentVariantId ? 'false' : 'true';
+          }
+          this.scheduleOverflowCheck();
+        }
+        return this.hasRef(ref);
+      }
+      if (this.hasRef(ref)) return true;
       const variants = this.currentScreen.variants || [];
       const match = variants.find((v) => v.id !== this.currentVariantId && this._nodeContainsRef(v.layout, ref));
       if (!match) return false;
@@ -448,9 +607,16 @@
       if (!list) return;
       for (const item of list) {
         const resolved = this.callbacks.resolveText(ref, item.node.syntheticText);
-        if (item.textTarget.textContent !== resolved.value) {
+        if (item.textTarget.tagName === 'INPUT' || item.textTarget.tagName === 'TEXTAREA') {
+          if (item.textTarget.getAttribute('placeholder') !== resolved.value) {
+            item.textTarget.setAttribute('placeholder', resolved.value);
+          }
+        } else if (item.textTarget.textContent !== resolved.value) {
           item.textTarget.textContent = resolved.value;
         }
+      }
+      if (this.highlightedRef === ref) {
+        this._updateElementMetrics();
       }
     }
 

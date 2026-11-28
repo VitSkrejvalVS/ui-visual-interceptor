@@ -150,6 +150,31 @@ class TestSecurityBoundaries(unittest.TestCase):
         self.assertEqual(st5, 200)
         self.assertIn("sandbox", hdrs5.get("content-security-policy", ""))
 
+    def test_replica_sanitizer_blocks_xss_scripts_and_remote_css(self) -> None:
+        malicious_replica = (
+            "<style>@import url(https://evil.example/a.css); .x { background: url(https://evil.example/b.png); color: var(--ui-text); }</style>"
+            "<div onclick='alert(1)' data-text-ref='safe.title'>Hello</div>"
+            "<script>window.pwned = true;</script>"
+            "<img src='javascript:alert(1)' onerror='alert(2)'>"
+            "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='10'/></svg>"
+        )
+        st, _, body = self._req(
+            "POST",
+            "/replica",
+            json.dumps({"screenId": "dashboard", "html": malicious_replica}),
+            {"Content-Type": "application/json", "X-Review-Token": self.app.token},
+        )
+        self.assertEqual(st, 200)
+        rep = json.loads(body)["replica"]
+        self.assertNotIn("<script", rep["html"].lower())
+        self.assertNotIn("onclick", rep["html"].lower())
+        self.assertNotIn("onerror", rep["html"].lower())
+        self.assertNotIn("javascript:", rep["html"].lower())
+        self.assertNotIn("https://evil.example", rep["html"].lower())
+        self.assertIn('data-text-ref="safe.title"', rep["html"])
+        self.assertIn("<svg", rep["html"])
+        self.assertEqual(rep["refs"], ["safe.title"])
+
     def test_script_injection_rejected_in_direct_localization_edit(self) -> None:
         entry = self.app.catalog[0]
         payload = json.dumps([{"id": entry["id"], "original": entry["text"], "text": "<script>alert(1)</script>"}])

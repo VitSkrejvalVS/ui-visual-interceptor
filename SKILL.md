@@ -14,7 +14,14 @@ Use scripts first. Never ingest the full catalog, layouts, caches or history int
    python3 "$SKILL/copytool.py" scan --root "$ROOT" --review "$REVIEW"
    ```
    Optional: pass `--pregenerate` to pre-build all supported screen layouts upfront (default uses fast lazy on-demand generation in the editor). Run `copytool.py preview --root "$ROOT" --review "$REVIEW" --all` anytime to refresh layouts, or `copytool.py status --review "$REVIEW"` for a compact session summary.
-3. **Launch the three-panel local visual editor** (loopback-only):
+3. **Generate 1:1 HTML/CSS Screen Replicas (`REVIEW/previews/<screenId>.html`)**:
+   - For the project's primary user-facing screens (e.g., Dashboard, Onboarding, Trends, Settings, Modals), recreate each screen's real UI **1:1 in pure static HTML + CSS + inline SVG** using the actual source views and extracted `REVIEW/design-tokens.json`.
+   - Bind EVERY editable UI string on that screen with `data-text-ref="<catalog-id-or-key>"` (lookup IDs from `REVIEW/catalog.json` for that screen only—never ingest the full catalog).
+   - Use CSS custom properties (`var(--ui-background)`, `var(--ui-surface)`, `var(--ui-text)`, `var(--ui-muted)`, `var(--ui-border)`, `var(--ui-accent)`, `var(--ui-primary)`, `var(--ui-accentForeground)`) and `[data-appearance="dark"]` rules so Light/Dark modes match the real app 1:1.
+   - Use `<section data-variant="<id>" data-variant-label="<Label>">` blocks for multi-step or conditional screen states (e.g., Onboarding steps, Empty/Populated states, Sheets/Alerts).
+   - Never include `<script>`, `on*=` handlers, or remote URLs—replicas are strictly sanitized server-side (`preview/html_replica.py`) and rendered inside `<iframe sandbox="allow-same-origin">` (scripts disabled) with full bidirectional highlighting, live text updates, relative geometry readout, and advisory overflow detection.
+   - Re-run `copytool.py scan` after writing replicas so catalog entries bound via `data-text-ref` automatically map to those screens. Screens without a 1:1 HTML replica automatically fall back to the deterministic IR renderer.
+4. **Launch the three-panel local visual editor** (loopback-only):
    ```sh
    python3 "$SKILL/editor.py" "$REVIEW/catalog.json" --root "$ROOT"
    ```

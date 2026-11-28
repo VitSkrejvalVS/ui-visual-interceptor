@@ -68,7 +68,10 @@
         <div class="preview-toolbar">
           <div class="preview-toolbar-row">
             <strong id="preview-screen-title" class="preview-title">No screen selected</strong>
-            <button id="confidence-badge" class="confidence-pill" type="button" title="Inspect preview extraction confidence">—</button>
+            <div class="preview-badges">
+              <button id="replica-mode-btn" class="secondary-btn mode-pill" type="button" hidden title="Switch between 1:1 HTML/CSS replica and IR structure">1:1 HTML</button>
+              <button id="confidence-badge" class="confidence-pill" type="button" title="Inspect preview extraction confidence">—</button>
+            </div>
           </div>
           <div class="preview-toolbar-row preview-controls">
             <select id="variant-select" aria-label="Screen state or variant" title="Screen state / variant"></select>

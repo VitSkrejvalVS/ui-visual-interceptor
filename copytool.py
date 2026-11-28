@@ -421,12 +421,20 @@ def scan(root: Path, review: Path, *, pregenerate: bool = False, verbose: bool =
 
         extractor = PreviewExtractor(root, review)
         preview_summary = extractor.index_project(catalog, pregenerate=pregenerate)
-        remap_entries_to_layout_screens(
-            catalog,
-            preview_summary.pop("refScreens", {}) or {},
-            preview_summary.pop("screenInfo", {}) or {},
-            screen_map,
-        )
+        # Also include any cached 1:1 HTML/CSS replica bindings in ref_screens
+        from preview.html_replica import list_replicas, load_replica
+        ref_screens = preview_summary.pop("refScreens", {}) or {}
+        screen_info = preview_summary.pop("screenInfo", {}) or {}
+        for rep_sid in list_replicas(review):
+            rep = load_replica(review, rep_sid)
+            if not rep:
+                continue
+            screen_info.setdefault(rep_sid, {"name": rep_sid.replace(".", " ").title(), "group": "", "source": ""})
+            for ref in rep.get("refs") or []:
+                ref_screens.setdefault(ref, [])
+                if rep_sid not in ref_screens[ref]:
+                    ref_screens[ref].insert(0, rep_sid)
+        remap_entries_to_layout_screens(catalog, ref_screens, screen_info, screen_map)
         # Update sharedScreens info on catalog entries if discovered
         shared_map = preview_summary.get("sharedKeyScreens") or {}
         for x in catalog:

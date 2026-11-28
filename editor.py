@@ -21,6 +21,7 @@ from direct import DIRECT_MODES, edit, undo
 from preview.cache import CacheStore
 from preview.design_tokens import DEFAULT_TOKENS
 from preview.extractor import ASSET_DIR_HINTS, PreviewExtractor
+from preview.html_replica import list_replicas, load_replica, save_replica
 from preview.schema import SAFE_ASSET_EXTS, validate_screen_layout
 from screens import build_screen_tree
 
@@ -115,14 +116,18 @@ class EditorApp:
             "screenTree": screen_tree,
             "tokens": self.load_tokens(),
             "previewReport": report,
+            "replicas": list_replicas(self.review),
         }
 
     def get_layout(self, screen_id: str) -> Dict[str, Any]:
         try:
             screen_layout = self.extractor.get_screen_layout(screen_id, self.catalog)
-            return {"ok": True, "screen": screen_layout}
+            replica = load_replica(self.review, screen_id)
+            if replica is None and screen_layout and screen_layout.get("id") and screen_layout["id"] != screen_id:
+                replica = load_replica(self.review, screen_layout["id"])
+            return {"ok": True, "screen": screen_layout, "replica": replica}
         except Exception as exc:
-            return {"ok": False, "error": str(exc), "screen": None}
+            return {"ok": False, "error": str(exc), "screen": None, "replica": None}
 
 
 def make_handler(app: EditorApp, port_box: list):
@@ -139,7 +144,7 @@ def make_handler(app: EditorApp, port_box: list):
             else:
                 self.send_header(
                     "Content-Security-Policy",
-                    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+                    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
                 )
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -202,6 +207,20 @@ def make_handler(app: EditorApp, port_box: list):
                     self.respond(200, app.get_layout(screen_id))
                 return
 
+            if route == "/replica":
+                qs = parse_qs(parsed.query)
+                screen_id = (qs.get("screen") or [""])[0].strip()
+                if not screen_id or len(screen_id) > 160:
+                    self.respond(400, {"ok": False, "error": "Missing or invalid screen parameter"})
+                    return
+                with app.lock:
+                    rep = load_replica(app.review, screen_id)
+                    if rep is None:
+                        self.respond(404, {"ok": False, "error": "Replica not found"})
+                    else:
+                        self.respond(200, {"ok": True, "replica": rep})
+                return
+
             if route == "/asset":
                 qs = parse_qs(parsed.query)
                 rel = (qs.get("path") or [""])[0].strip()
@@ -233,7 +252,7 @@ def make_handler(app: EditorApp, port_box: list):
 
             parsed = urlparse(self.path)
             route = parsed.path
-            if route not in ("/changes", "/undo", "/layout/manual"):
+            if route not in ("/changes", "/undo", "/layout/manual", "/replica"):
                 self.respond(404, "Not found", "text/plain")
                 return
 
@@ -254,6 +273,13 @@ def make_handler(app: EditorApp, port_box: list):
                         undo(app.root, app.review, app.items, payload["id"])
                         save(app.catalog_path, app.catalog)
                         self.respond(200, app.state())
+                        return
+
+                    if route == "/replica":
+                        if not isinstance(payload, dict) or not isinstance(payload.get("screenId"), str) or not isinstance(payload.get("html"), str):
+                            raise ValueError("Invalid replica payload")
+                        saved = save_replica(app.review, payload["screenId"], payload["html"])
+                        self.respond(200, {"ok": True, "replica": saved})
                         return
 
                     if route == "/layout/manual":

@@ -1,6 +1,15 @@
 # Visual Preview & Renderer Reference
 
-## Reusable Zero-Framework Renderer
+## 1:1 Sandboxed HTML/CSS Screen Replicas
+
+For pixel-accurate visual context, any screen can provide a cached static HTML+CSS replica at `REVIEW/previews/<screenId>.html` (and optional `<screenId>.css`):
+- Bind editable copy with `data-text-ref="<catalog-id-or-key>"`.
+- Support screen states/steps using `[data-variant="<id>" data-variant-label="<Name>"]`.
+- Style with extracted tokens (`--ui-background`, `--ui-surface`, `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-accent`, `--ui-primary`, `--ui-accentForeground`, and `--color-<assetname>`).
+- **Security:** Sanitized by `preview/html_replica.py` (blocks `<script>`, `<iframe>`, `<object>`, `<embed>`, `on*=` attributes, `javascript:` URLs, `@import`, and remote `url(http...)`) and rendered inside `<iframe sandbox="allow-same-origin">` with script execution disabled.
+- The preview toolbar provides a `1:1 HTML` / `IR View` toggle whenever a replica exists, defaulting to `1:1 HTML`.
+
+## Reusable Zero-Framework Renderer (IR Fallback)
 
 - `web/components.js`: Maps all intermediate node types to safe DOM elements using `document.createElement` and `textContent` (never `innerHTML` for extracted content).
 - `web/preview.js`: Manages lazy `/layout?screen=<id>` loading, design token CSS variables, viewport sizing/zoom, Light/Dark appearance modes, variant switching, bidirectional highlighting, debounced `requestAnimationFrame` text patching, and advisory overflow checks.
