@@ -211,9 +211,16 @@ def build_screen_tree(
         node = ensure_screen(sid, name, grp)
         node["count"] += 1
 
+    catalog_sids = {
+        (entry.get("screenId") or slugify(entry.get("screen", "Unassigned")))
+        for entry in catalog
+    }
     for sc in extra_screens or []:
         sid = sc.get("id")
         if not sid:
+            continue
+        # Avoid cluttering the navigator with 0-text sub-components/helper structs
+        if catalog and sid not in catalog_sids:
             continue
         ensure_screen(
             sid,

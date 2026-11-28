@@ -342,25 +342,33 @@ def remap_entries_to_layout_screens(
     """
     keys_ov = (screen_map or {}).get("keys", {}) if isinstance(screen_map, dict) else {}
     files_ov = (screen_map or {}).get("files", {}) if isinstance(screen_map, dict) else {}
+    screens_ov = (screen_map or {}).get("screens", {}) if isinstance(screen_map, dict) else {}
+    from screens import parse_override, slugify
     moved = 0
     for x in catalog:
         if (x.get("key") and x["key"] in keys_ov) or x.get("file") in files_ov:
             continue
         ref = x.get("key") or x["id"]
         sids = [s for s in ref_screens.get(ref, []) if s in screen_info]
-        if not sids:
-            continue
-        if x.get("mode") != "manual" and len(sids) != 1:
-            continue
-        same_file = [s for s in sids if screen_info[s].get("source") == x.get("file")]
-        sid = (same_file or sids)[0]
-        info = screen_info[sid]
-        grp = info.get("group") or ""
-        x["screenId"] = sid
-        x["screen"] = info.get("name") or sid
-        x["screenGroup"] = grp
-        x["screenPath"] = [grp, x["screen"]] if grp else [x["screen"]]
-        moved += 1
+        if sids and (x.get("mode") == "manual" or len(sids) == 1):
+            same_file = [s for s in sids if screen_info[s].get("source") == x.get("file")]
+            sid = (same_file or sids)[0]
+            info = screen_info[sid]
+            grp = info.get("group") or ""
+            x["screenId"] = sid
+            x["screen"] = info.get("name") or sid
+            x["screenGroup"] = grp
+            x["screenPath"] = [grp, x["screen"]] if grp else [x["screen"]]
+            moved += 1
+        # Apply optional screen-level consolidation overrides (e.g. merging sub-views into parent screens)
+        cur_sid = x.get("screenId") or ""
+        if cur_sid in screens_ov:
+            grp, scr = parse_override(screens_ov[cur_sid])
+            x["screenGroup"] = grp
+            x["screen"] = scr
+            x["screenId"] = slugify(f"{grp}.{scr}" if grp and grp.lower() != scr.lower() else scr)
+            x["screenPath"] = [grp, scr] if grp else [scr]
+            moved += 1
     return moved
 
 
