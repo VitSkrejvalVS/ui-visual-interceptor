@@ -1,6 +1,6 @@
 # UI Interceptor v3.2.0 — Visual Context Editor
 
-**UI Interceptor** is a lightweight, local-first, token-efficient Agent Skill and standalone browser tool for reviewing and editing application UI copy while seeing a simplified static visual representation of each screen — without running the application, simulator, or production backend.
+**UI Interceptor** is a lightweight, local-first, token-efficient Agent Skill and standalone browser tool for reviewing and editing application UI copy while seeing a **1:1 sandboxed HTML/CSS visual preview** (with automatic deterministic IR fallback) of every screen, state, and modal sheet — without running the application, simulator, or production backend.
 
 - **Product:** UI Interceptor
 - **Skill ID:** `ui-interceptor`
@@ -12,13 +12,22 @@
 
 ## Visual Overview
 
-### Three-Panel Editor & Bidirectional Highlighting (Light Mode)
-![UI Interceptor v3.2 Light Mode with Bidirectional Highlighting](docs/screenshots/editor-light-highlight.png)
+### 1:1 Multi-View Gallery & Bidirectional Highlighting (Light Mode)
+Every alternative screen state (`[data-variant]`) and modal sheet (`[data-sheet]`) renders side-by-side (or stacked on narrower panels) in labelled device frames. Focusing a textbox highlights and scrolls directly to the corresponding element without colliding with interactive buttons.
 
-### Dark Mode, Compact Mobile Viewport (320 px) & Advisory Overflow Detection
-![UI Interceptor v3.2 Dark Mode and Advisory Overflow Detection](docs/screenshots/editor-dark-overflow.png)
+![UI Interceptor v3.2 Light Mode Side-by-Side All Views Gallery](docs/screenshots/editor-light-highlight.png)
 
-*Screenshots captured from the live v3.2.0 editor running against the synthetic SwiftUI fixture (`tests/fixtures/demo_swiftui_app.py`).*
+### Dark Mode Design Tokens & Modal Sheets Side-by-Side
+Extracts native Light/Dark tokens (including Apple `.xcassets` color sets, CSS variables, Tailwind classes, React Native `StyleSheet`, and Flutter `ThemeData`) and renders alternate states and slide-up sheets simultaneously with live synchronized editing.
+
+![UI Interceptor v3.2 Dark Mode Shared View and Modal Sheet](docs/screenshots/editor-dark-sheets.png)
+
+### Live In-Place Editing, Compact Mobile Viewport (320 px) & Advisory Overflow Detection
+Typing updates all matching preview frames in place without touching disk until explicit Submit, while flagging long drafts with advisory overflow notices across Compact Mobile, Standard Mobile, Tablet, Watch, and Desktop viewports.
+
+![UI Interceptor v3.2 Dark Mode Live Edit and Advisory Overflow Detection](docs/screenshots/editor-dark-overflow.png)
+
+*Screenshots captured from the live v3.2.0 editor running against a real multi-screen SwiftUI app with 1:1 sandboxed HTML/CSS replicas.*
 
 ---
 
